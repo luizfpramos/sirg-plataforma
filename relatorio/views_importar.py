@@ -180,7 +180,7 @@ def fundo_ajustado(request, pk, assinatura):
     from . import fundo as F
     from .models import Pagina
     pg = get_object_or_404(Pagina, pk=pk)
-    if not pg.ajustes_fundo or not pg.fundo:
+    if not pg.fundo or not F.ajustes_efetivos(pg):
         raise Http404()
     if assinatura != F.assinatura(pg):          # endereço antigo: manda para o atual
         return redirect(pg.fundo_url)

@@ -121,13 +121,15 @@ def _pior(ps):
 
 
 def progresso_quadro(calc, q):
-    """(células preenchidas, células a preencher) — só as editáveis de colunas não travadas."""
+    """(células preenchidas, células a preencher) — só as editáveis de colunas não travadas (e fora de mesclas)."""
+    from .mesclas import cobertas
+    cob = cobertas(calc, q)
     total = feitas = 0
     for li in calc.linhas_de(q):
         if li.calculada:
             continue
         for c in calc.colunas_de(q):
-            if c.travada:
+            if c.travada or (li.chave, c.chave) in cob:
                 continue
             total += 1
             v = calc.valor_preenchido(li, c)
@@ -157,8 +159,13 @@ def percentual(feitas, total):
 
 
 # --- Blocos do texto -------------------------------------------------------------
-def tabela_quadro(calc, q, config=None):
-    """Tabela pronta para leitura (tela e Word): cabeçalho e linhas com valores formatados."""
+def tabela_quadro(calc, q, config=None, user=None):
+    """Tabela pronta para leitura (tela e Word): cabeçalho e linhas com valores formatados.
+
+    2.25: cada linha traz também `celulas` (com rowspan/colspan das células mescladas e, para quem pode preencher,
+    as células de texto que se escrevem na própria página) e a tabela traz `mesclas` e `larguras`."""
+    from . import mesclas as M
+    from . import permissoes as RP
     config = config or {}
     cols = calc.colunas_de(q)
     if config.get("colunas"):
@@ -168,15 +175,30 @@ def tabela_quadro(calc, q, config=None):
     linhas = calc.linhas_de(q)
     if config.get("linhas"):
         linhas = [li for li in linhas if li.chave in config["linhas"]] or linhas
+    chaves_l, chaves_c = [li.chave for li in linhas], [M.ROTULO] + [c.chave for c in cols]
+    ancoras, cobertas = M.mapa(q.layout, chaves_l, chaves_c)
     corpo = []
-    for li in linhas:
-        vals = []
-        for c in todas:
+    for i, li in enumerate(linhas):
+        vals, celulas = [], []
+        rs, cs = ancoras.get((i, 0), (1, 1))
+        if (i, 0) not in cobertas:
+            celulas.append({"v": li.rotulo, "th": True, "rs": rs, "cs": cs})
+        for j, c in enumerate(todas, start=1):
             r = calc.celula(q, li.chave, c)
             # ano aberto sem valor: a preencher (texto, como justificativa/evidência das metas, fica em branco)
             vazio = "—" if c == TOTAL or c.travada else ("" if li.tipo == "texto" else "xxxxx")
-            vals.append("—" if r.erro else (formato.exibir(li.tipo, r.numero, r.texto, q.casas_decimais) or vazio))
-        corpo.append({"rotulo": li.rotulo, "valores": vals, "total": False})
+            v = "—" if r.erro else (formato.exibir(li.tipo, r.numero, r.texto, q.casas_decimais) or vazio)
+            vals.append(v)
+            if (i, j) in cobertas:
+                continue
+            rs, cs = ancoras.get((i, j), (1, 1))
+            cel = {"v": v, "th": False, "rs": rs, "cs": cs, "texto": li.tipo == "texto"}
+            if user is not None and c != TOTAL and li.tipo == "texto" and RP.pode_editar_celula(user, li, c):
+                cel.update({"pode": True, "l": li.pk, "c": c.pk, "vazio": not (r.texto or "").strip(),
+                            "edicao": "" if r.erro else (r.texto or ""), "max": M.limite(q.layout, c.chave),
+                            "onde": f"{li.rotulo} — {c.rotulo}"})
+            celulas.append(cel)
+        corpo.append({"rotulo": li.rotulo, "valores": vals, "total": False, "celulas": celulas})
     if q.linha_total and not config.get("sem_total"):
         vals = []
         for c in todas:
@@ -196,7 +218,19 @@ def tabela_quadro(calc, q, config=None):
                 linha["valores"].append("—")
             else:
                 linha["valores"].append(formato.exibir("percentual", a.numero / b.numero * 100, "", 2))
-    return {"cabecalho": cab, "linhas": corpo, "fonte": q.fonte, "texto": q.tipo_valor == "texto"}
+            if "celulas" in linha:
+                linha["celulas"].append({"v": linha["valores"][-1], "th": False, "rs": 1, "cs": 1})
+    for linha in corpo:              # total e colunas de razão: células simples
+        if "celulas" not in linha:
+            linha["celulas"] = [{"v": linha["rotulo"], "th": True, "rs": 1, "cs": 1}] + [
+                {"v": v, "th": False, "rs": 1, "cs": 1} for v in linha["valores"]]
+    larg = M.larguras(q.layout, chaves_c)
+    if larg and len(cab) + 1 > len(larg):        # total e razão ficam com a mesma largura das outras
+        extra = len(cab) + 1 - len(larg)
+        larg = [round(w * len(larg) / (len(larg) + extra), 2) for w in larg] + [round(100 / (len(larg) + extra), 2)] * extra
+    return {"cabecalho": cab, "linhas": corpo, "fonte": q.fonte, "texto": q.tipo_valor == "texto",
+            "mesclas": {"ancoras": ancoras, "cobertas": cobertas}, "larguras": larg, "chave": q.chave,
+            "rotulos": (q.layout or {}).get("rotulos", "")}
 
 
 def metas_para_editar(calc, q, user):
@@ -254,7 +288,9 @@ def caixa_na_pagina(b, m):
     if b.tipo == "texto":
         css += cx.get("css", "") + (f';background:{cx["fundo"]}' if cx.get("fundo") else "")
     else:
-        css += f'height:{cx["h"]}px;background:{cx.get("fundo") or "#fff"}'
+        # 2.25: o bloco que apaga o fundo fica transparente (o fundo por baixo já está limpo, na cor de volta)
+        apaga = (b.config or {}).get("apagar_fundo") and b.tipo in ("imagem", "grafico", "tabela")
+        css += f'height:{cx["h"]}px;background:{"transparent" if apaga else (cx.get("fundo") or "#fff")}'
     m["caixa"], m["caixa_css"] = cx, css
     return m
 
@@ -289,7 +325,7 @@ def montar_bloco(calc, b, formato_grafico="svg", largura=7.0, revisao=False, use
         if q is None:
             d["avisos"].append("Escolha o quadro desta tabela.")
         else:
-            d["tabela"] = tabela_quadro(calc, q, b.config)
+            d["tabela"] = tabela_quadro(calc, q, b.config, user=user)
             d["quadro"] = q
     elif b.tipo == Bloco.GRAFICO:
         if q is None:

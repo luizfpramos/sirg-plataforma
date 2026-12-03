@@ -19,6 +19,8 @@ MINIMO = 12             # menor largura/altura de um bloco, em pontos
 CSS_PADRAO = ("font-family:Calibri,Carlito,sans-serif;font-size:11px;font-weight:400;font-style:normal;"
               "color:#000000;line-height:13.4px;text-align:justify")
 TIPOS_NOVOS = (Bloco.TEXTO, Bloco.GRAFICO, Bloco.TABELA, Bloco.IMAGEM)
+CURTO = "curto"         # 2.25: bloco de texto curto (config["curto"]): uma linha, sem passar do máximo
+CURTO_PADRAO = 60       # máximo de caracteres quando o administrador não diz outro
 
 
 class Recusado(Exception):
@@ -35,10 +37,12 @@ def serializar(b, setores_da_secao, grade=None):
     atr = AT.anotar(b, setores_da_secao, cx) if b.tipo in (Bloco.TEXTO, Bloco.IMAGEM) else None
     trava = F.trava_ativa(b)
     return {
-        "id": b.pk, "tipo": b.tipo, "tipo_nome": b.get_tipo_display(),
+        "id": b.pk, "tipo": b.tipo, "tipo_nome": "Texto curto" if (b.config or {}).get("curto") else b.get_tipo_display(),
+        "curto": bool((b.config or {}).get("curto")),
         "secao": b.secao_id, "setor": b.setor_id, "descricao": b.descricao,
         "min": b.min_caracteres, "max": b.max_caracteres, "titulo": b.titulo,
         "quadro": b.quadro_id, "quadro_titulo": b.quadro.titulo if b.quadro_id else "",
+        "quadro_chave": b.quadro.chave if b.quadro_id else "",
         "x": cx.get("x", 0), "y": cx.get("y", 0), "w": cx.get("w", 0), "h": cx.get("h", 0),
         "css": cx.get("css", ""), "quebra": bool(cx.get("quebra")), "html": limpar(b.conteudo) if b.tipo == Bloco.TEXTO else "",
         "previa": texto_puro(b.conteudo)[:120] if b.tipo == Bloco.TEXTO else "",
@@ -50,6 +54,7 @@ def serializar(b, setores_da_secao, grade=None):
         "fixo": bool((b.config or {}).get("fixo")), "numero_antigo": bool((b.config or {}).get("numero_antigo")),
         "referencia": bool((b.config or {}).get("referencia_pdf")),
         "fora": G.fora_da_grade(cx, grade) if grade else False,
+        "apagar_fundo": bool((b.config or {}).get("apagar_fundo")),
     }
 
 
@@ -174,6 +179,9 @@ def criar(user, pagina, d):
     ciclo = pagina.ciclo
     _checar_ciclo(ciclo)
     tipo = d.get("tipo") or Bloco.TEXTO
+    curto = tipo == CURTO                    # 2.25: texto curto é um bloco de texto de uma linha, com limite
+    if curto:
+        tipo = Bloco.TEXTO
     if tipo not in TIPOS_NOVOS:
         raise Recusado("Tipo de bloco inválido.")
     secao = _secao(ciclo, d.get("secao"))
@@ -206,12 +214,19 @@ def criar(user, pagina, d):
             raise Recusado("Para um texto fixo, escolha o texto do PDF: clique nele ou desenhe a área por cima.")
     else:
         caixa.update({"fundo": "#ffffff", "titulo": False})
-        config = {"caixa": caixa, "criado_no_editor": True}
+        # 2.25: imagem, gráfico e tabela apagam do fundo a área que ocupam (o do ano anterior some por baixo);
+        # desmarcado, o bloco fica por cima do fundo, como antes
+        config = {"caixa": caixa, "criado_no_editor": True, "apagar_fundo": d.get("apagar_fundo", True) is not False}
         if tipo == Bloco.GRAFICO:
             config.update({"tipo": "barras", "colunas": [f"a{ciclo.ano}"]})
         elif tipo == Bloco.IMAGEM:
             caixa.update({"fundo": None})
             config["imagem"] = {"ajuste": "contain"}
+    if curto:
+        config["curto"] = True
+        caixa["quebra"] = False
+        if not atributos["max_caracteres"]:
+            atributos["max_caracteres"] = CURTO_PADRAO
     b = Bloco.objects.create(secao=secao, pagina=pagina, tipo=tipo, quadro=quadro, ordem=_proxima_ordem(pagina),
                              titulo=quadro.titulo if quadro else "", config=config, atualizado_por=None,
                              conteudo=conteudo, **atributos)
@@ -267,6 +282,21 @@ def salvar(user, pagina, d):
     if "secao" in d and int(d["secao"] or 0) != b.secao_id:
         b.secao = _secao(ciclo, d["secao"])
         campos.append("secao")
+    if "curto" in d and b.tipo == Bloco.TEXTO and bool(d["curto"]) != bool((b.config or {}).get("curto")):
+        cfg = dict(b.config or {})
+        if d["curto"]:
+            cfg["curto"] = True
+            if not (d.get("max") or b.max_caracteres):
+                d = dict(d, max=CURTO_PADRAO)
+        else:
+            cfg.pop("curto", None)
+        b.config = cfg
+        campos.append("config")
+    if "apagar_fundo" in d and b.tipo in (Bloco.IMAGEM, Bloco.GRAFICO, Bloco.TABELA):
+        cfg = dict(b.config or {})
+        cfg["apagar_fundo"] = bool(d["apagar_fundo"])
+        b.config = cfg
+        campos.append("config")
     if any(k in d for k in ("setor", "descricao", "min", "max")):
         for k, v in _atributos(ciclo, {"setor": d.get("setor", b.setor_id), "descricao": d.get("descricao", b.descricao),
                                        "min": d.get("min", b.min_caracteres),

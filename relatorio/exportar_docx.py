@@ -424,10 +424,13 @@ def _tabela(doc, dados, titulo, cont):
     t.alignment = WD_TABLE_ALIGNMENT.CENTER
     largura_rot = Cm(6.0 if len(cab) <= 6 else 4.5)
     resto = int((Cm(16) - largura_rot) / max(1, len(cab)))
-    _fixar_larguras(t, [largura_rot] + [resto] * len(cab))
-    for i, h in enumerate([""] + cab):
+    larg = [largura_rot] + [resto] * len(cab)
+    if dados.get("larguras") and len(dados["larguras"]) == len(larg):         # 2.25: larguras da tabela
+        larg = [int(Cm(16) * w / 100) for w in dados["larguras"]]
+    _fixar_larguras(t, larg)
+    for i, h in enumerate([dados.get("rotulos", "")] + cab):
         c = t.rows[0].cells[i]
-        c.width = largura_rot if i == 0 else resto
+        c.width = larg[i]
         _sombrear(c, AZUL_HEX)
         p = c.paragraphs[0]
         r = p.add_run(h)
@@ -435,11 +438,15 @@ def _tabela(doc, dados, titulo, cont):
         r.font.size = Pt(9)
         r.font.color.rgb = RGBColor(0xFF, 0xFF, 0xFF)
         p.alignment = WD_ALIGN_PARAGRAPH.RIGHT if i and not dados.get("texto") else WD_ALIGN_PARAGRAPH.LEFT
+    m = dados.get("mesclas") or {}
+    cobertas = m.get("cobertas") or set()
     for li, linha in enumerate(dados["linhas"], start=1):
         valores = [linha["rotulo"]] + linha["valores"]
         for i, v in enumerate(valores):
             c = t.rows[li].cells[i]
-            c.width = largura_rot if i == 0 else resto
+            c.width = larg[i]
+            if (li - 1, i) in cobertas:
+                continue                      # 2.25: o texto fica só na célula do canto da mescla
             p = c.paragraphs[0]
             r = p.add_run(str(v))
             r.font.size = Pt(9)
@@ -447,6 +454,8 @@ def _tabela(doc, dados, titulo, cont):
             p.alignment = WD_ALIGN_PARAGRAPH.RIGHT if i and not dados.get("texto") else WD_ALIGN_PARAGRAPH.LEFT
             if linha["total"]:
                 _sombrear(c, "E6EDF5")
+    for (a, b), (nl, nc) in (m.get("ancoras") or {}).items():
+        t.cell(1 + a, b).merge(t.cell(a + nl, b + nc - 1))
     _repetir_cabecalho(t.rows[0])
     _fonte(doc, dados.get("fonte"))
 

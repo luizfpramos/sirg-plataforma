@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% load static %}
+{% block titulo %}Mesclar células: {{ quadro.titulo }}{% endblock %}
+{% block conteudo %}
+<nav class="mini mb-2"><a href="{% if voltar %}{{ voltar }}{% else %}{% url 'quadro_editar' ciclo.ano quadro.chave %}{% endif %}"><i class="bi bi-arrow-left"></i> voltar</a></nav>
+<h1>Mesclar células e larguras</h1>
+<p class="text-secondary mb-3">{{ quadro.titulo }} · {{ quadro.get_tipo_valor_display }}. Escolha as células arrastando o mouse (ou clique numa e Shift+clique em outra) e use <strong>Mesclar</strong>. Na célula mesclada, quem preenche escreve uma vez só; o texto ocupa o espaço de todas.</p>
+<div id="mx-app" class="mb-3">
+  <div class="d-flex flex-wrap gap-2 mb-2">
+    <button type="button" class="btn btn-sm btn-primary" id="mx-mesclar" disabled><i class="bi bi-union"></i> Mesclar</button>
+    <button type="button" class="btn btn-sm btn-outline-secondary" id="mx-separar" disabled><i class="bi bi-grid-3x3"></i> Desfazer mesclagem</button>
+    <span class="mini text-secondary align-self-center" id="mx-sel" aria-live="polite">Nenhuma célula escolhida.</span>
+  </div>
+  <div class="table-responsive"><table class="table table-bordered table-sm mx-grade mb-2" id="mx-grade"></table></div>
+  <div class="d-flex gap-2 align-items-center">
+    <button type="button" class="btn btn-primary" id="mx-salvar"><i class="bi bi-check-lg"></i> Salvar</button>
+    <span class="mini" id="mx-status" aria-live="polite"></span>
+  </div>
+</div>
+{{ dados|json_script:"mx-dados" }}
+{% endblock %}
+{% block scripts %}<script>window.SIRG_MX = { url: "{% url 'quadro_mesclas' ciclo.ano quadro.chave %}", csrf: "{{ csrf_token }}" };</script>
+<script src="{% static 'js/mesclas.js' %}?v={% carimbo 'js/mesclas.js' %}"></script>{% endblock %}

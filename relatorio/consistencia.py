@@ -60,10 +60,14 @@ def verificar(ciclo, calc=None, quadros=None):
         if q.chave == "pdi_metas":
             out.extend(_metas_pdi(calc, q, abertas))
             continue
+        from .mesclas import cobertas
+        cob = cobertas(calc, q)            # 2.25: células cobertas por uma mescla não se preenchem
         for li in calc.linhas_de(q):
             tipo = li.tipo
             casas = q.casas_decimais
             for c in abertas:
+                if (li.chave, c.chave) in cob:
+                    continue
                 r = calc.celula(q, li.chave, c)
                 if r.erro:
                     out.append(Pendencia("erro", "formula", q, f"{li.rotulo} ({c.rotulo}): {r.erro}", li, c,

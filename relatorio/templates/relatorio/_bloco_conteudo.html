@@ -1,9 +1,10 @@
 {% if d.b.tipo == 'texto' %}<div class="texto-rg">{{ d.html|safe }}</div>
 {% elif d.b.tipo == 'tabela' and d.tabela %}
 <figure class="mb-0">{% if d.b.titulo %}<figcaption class="legenda">{{ d.b.titulo }}</figcaption>{% endif %}
-<div class="table-responsive"><table class="table table-sm tabela-rg">
-  <thead><tr><th></th>{% for h in d.tabela.cabecalho %}<th class="{% if not d.tabela.texto %}text-end{% endif %}">{{ h }}</th>{% endfor %}</tr></thead>
-  <tbody>{% for l in d.tabela.linhas %}<tr class="{% if l.total %}total{% endif %}"><th scope="row">{{ l.rotulo }}</th>{% for v in l.valores %}<td class="{% if not d.tabela.texto %}text-end{% endif %}">{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+<div class="table-responsive"><table class="table table-sm tabela-rg{% if d.tabela.texto %} tabela-texto{% endif %}{% if d.tabela.larguras %} com-larguras{% endif %}" data-quadro-chave="{{ d.tabela.chave }}">
+  {% if d.tabela.larguras %}<colgroup>{% for w in d.tabela.larguras %}<col style="width:{{ w|stringformat:'.2f' }}%">{% endfor %}</colgroup>{% endif %}
+  <thead><tr><th>{{ d.tabela.rotulos }}</th>{% for h in d.tabela.cabecalho %}<th class="{% if not d.tabela.texto %}text-end{% endif %}">{{ h }}</th>{% endfor %}</tr></thead>
+  <tbody>{% for l in d.tabela.linhas %}<tr class="{% if l.total %}total{% endif %}">{% for x in l.celulas %}{% if x.th %}<th scope="row"{% if x.rs > 1 %} rowspan="{{ x.rs }}"{% endif %}{% if x.cs > 1 %} colspan="{{ x.cs }}"{% endif %}>{{ x.v|linebreaksbr }}</th>{% else %}<td class="{% if not d.tabela.texto and not x.texto %}text-end{% endif %}{% if editor and x.pode %} sirg-cel pode{% if x.vazio %} vazio{% endif %}{% endif %}"{% if x.rs > 1 %} rowspan="{{ x.rs }}"{% endif %}{% if x.cs > 1 %} colspan="{{ x.cs }}"{% endif %}{% if editor and x.pode %} data-l="{{ x.l }}" data-c="{{ x.c }}" data-edicao="{{ x.edicao }}" data-onde="{{ x.onde }}"{% if x.max %} data-max="{{ x.max }}"{% endif %} tabindex="0" role="button" aria-label="Escrever: {{ x.onde }}"{% endif %}>{{ x.v|linebreaksbr }}</td>{% endif %}{% endfor %}</tr>{% endfor %}</tbody>
 </table></div>{% if d.tabela.fonte %}<div class="fonte">Fonte: {{ d.tabela.fonte }}</div>{% endif %}</figure>
 {% elif d.b.tipo == 'grafico' and d.grafico %}
 <figure class="mb-0">{% if d.b.titulo %}<figcaption class="legenda">{{ d.b.titulo }}</figcaption>{% endif %}<div class="grafico">{{ d.grafico|safe }}</div>{% if d.quadro.fonte %}<div class="fonte">Fonte: {{ d.quadro.fonte }}</div>{% endif %}</figure>

@@ -5,6 +5,7 @@ from . import views_doc as D
 from . import views_atributos as AT
 from . import views_editor_blocos as ED
 from . import views_importar as IM
+from . import views_mesclas as ME
 from . import views_montagem as MO
 from . import views_texto as T
 
@@ -33,6 +34,7 @@ urlpatterns = [
     path("ciclos/<int:ano>/secoes/<str:chave>/editar/", V.secao_form, name="secao_editar"),
     path("ciclos/<int:ano>/quadros/novo/", V.quadro_form, name="quadro_novo"),
     path("ciclos/<int:ano>/quadros/<str:chave>/editar/", V.quadro_form, name="quadro_editar"),
+    path("ciclos/<int:ano>/quadros/<str:chave>/mesclas/", ME.quadro_mesclas, name="quadro_mesclas"),
     path("ciclos/<int:ano>/celula/", V.celula_salvar, name="celula_salvar"),
     path("ciclos/<int:ano>/celula/justificar/", V.celula_justificar, name="celula_justificar"),
     path("ciclos/<int:ano>/celula/divergencia/", V.celula_divergencia, name="celula_divergencia"),

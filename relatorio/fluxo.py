@@ -197,6 +197,15 @@ def salvar_texto(user, bloco, html, titulo=None, versao=None):
         raise Recusado("Este trecho foi alterado por outra pessoa enquanto você editava. Copie o seu texto, "
                        "recarregue a página e aplique de novo.")
     novo = revisao.carimbar(b.conteudo, limpar(html), user)
+    if (b.config or {}).get("curto"):        # 2.25: texto curto — uma linha só e sem passar do máximo
+        from . import atributos as AT
+        aceito = revisao.aplicar(novo, None, aceitar=True)
+        aceito = re.sub(r"(<br\s*/?>\s*)+(?=(</[a-z]+>\s*)*$)", "", aceito.strip())     # <br> do fim não conta
+        if len(re.findall(r"<p\b", aceito)) > 1 or re.search(r"<br\s*/?>", aceito) or re.search(r"<(ul|ol|li)\b", aceito):
+            raise Recusado("Este é um texto curto: escreva numa linha só, sem parágrafos.")
+        n = AT.contar_caracteres(novo)
+        if b.max_caracteres and n > b.max_caracteres:
+            raise Recusado(f"Este texto curto cabe no máximo {b.max_caracteres} caracteres (tem {n}).")
     if not P.e_master(user) and revisao.texto_base(novo) != revisao.texto_base(b.conteudo):
         # quem não é Editor-chefe só altera o texto com o controle de alterações ligado (o texto base não muda)
         raise Recusado("Com o controle de alterações, o texto original continua no lugar até o Editor-chefe aceitar a "
