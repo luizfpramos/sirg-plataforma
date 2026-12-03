@@ -130,6 +130,61 @@
       }
     });
   }
+  // 2.25: célula de texto de uma tabela (com ou sem mescla), escrita na própria página
+  function abrirCelula(td) {
+    fecharPop();
+    popAlvo = td;
+    var max = parseInt(td.dataset.max, 10) || 0;
+    pop = document.createElement("div");
+    pop.className = "pop-campo pop-celula shadow";
+    pop.setAttribute("role", "dialog");
+    pop.setAttribute("aria-label", "Escrever na tabela");
+    pop.innerHTML = '<div class="pop-campo-tit">' + T.esc(td.dataset.onde || "") + "</div>" +
+      '<textarea class="form-control form-control-sm js-pop-valor" rows="5"' + (max ? ' maxlength="' + max + '"' : "") + ' aria-label="Texto da célula"></textarea>' +
+      '<div class="mini text-secondary js-pop-conta mt-1"></div>' +
+      '<div class="pop-campo-erro text-danger mini" hidden></div>' +
+      '<div class="pop-campo-acoes"><button type="button" class="btn btn-sm btn-primary js-pop-salvar">Salvar</button>' +
+      '<button type="button" class="btn btn-sm btn-outline-secondary js-pop-cancelar">Cancelar</button>' +
+      '<span class="mini text-secondary ms-auto align-self-center">Ctrl+Enter salva</span></div>';
+    document.body.appendChild(pop);
+    var r = td.getBoundingClientRect();
+    var left = Math.min(window.scrollX + r.left, window.scrollX + document.documentElement.clientWidth - pop.offsetWidth - 12);
+    pop.style.left = Math.max(8, left) + "px";
+    pop.style.top = (window.scrollY + r.bottom + 6) + "px";
+    var inp = pop.querySelector(".js-pop-valor"), conta = pop.querySelector(".js-pop-conta");
+    inp.value = td.dataset.edicao || "";
+    function contar() {
+      var n = inp.value.length;
+      conta.textContent = n + " caracteres" + (max ? " de no máximo " + max : "");
+      conta.classList.toggle("text-danger", !!max && n >= max);
+    }
+    contar();
+    inp.addEventListener("input", contar);
+    inp.focus();
+    var salvar = function (proximo) {
+      fetch("/ciclos/" + CFG.ano + "/celula/", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "X-CSRFToken": CFG.csrf },
+        body: JSON.stringify({ linha: td.dataset.l, coluna: td.dataset.c, valor: inp.value, anterior: td.dataset.edicao || "" })
+      }).then(function (x) { return x.json(); }).then(function (j) {
+        if (!j.ok) {
+          if (j.conflito) { erroPop("Outra pessoa acabou de alterar esta célula. Feche e abra de novo para ver o texto atual."); return; }
+          erroPop(j.erro || "Não foi possível salvar.");
+          return;
+        }
+        var tab = td.closest("table[data-quadro-chave]");
+        fecharPop();
+        if (tab) atualizarQuadros([tab.dataset.quadroChave]);
+        if (proximo) setTimeout(function () { irParaProximo(document.querySelector('[data-secao="' + secaoDe(td) + '"]') || document, td); }, 700);
+      }).catch(function () { erroPop("Sem conexão com o servidor."); });
+    };
+    pop.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); salvar(true); }
+      if (e.key === "Escape") { e.preventDefault(); fecharPop(); td.focus(); }
+    });
+    pop.querySelector(".js-pop-salvar").addEventListener("click", function () { salvar(false); });
+    pop.querySelector(".js-pop-cancelar").addEventListener("click", function () { fecharPop(); td.focus(); });
+  }
   var QUADROS = {};          // chave -> pk (dos botões "Dados" do documento)
   document.querySelectorAll(".doc-figura.com-dados").forEach(function (f) {
     var ids = (f.dataset.quadros || "").split(","), ch = (f.dataset.chaves || "").split(",");
@@ -243,6 +298,7 @@
   var CANDIDATOS = ".sirg-campo.vazio.pode, .sirg-num.pendente[data-pode='1'], .pg .sirg-num.pendente[data-quadro][data-meu], .doc-figura.com-dados .destaque.vazio, .doc-figura.com-dados td";
   function pendentesEm(raiz) {
     return Array.prototype.filter.call(raiz.querySelectorAll(CANDIDATOS), function (el) {
+      if (el.tagName === "TD" && el.classList.contains("sirg-cel")) return el.classList.contains("vazio");
       if (el.tagName === "TD") return el.textContent.trim() === "xxxxx";
       return true;
     });
@@ -292,6 +348,7 @@
     alvo.classList.add("rev-piscar");
     setTimeout(function () { alvo.classList.remove("rev-piscar"); }, 1600);
     setTimeout(function () {
+      if (alvo.classList.contains("sirg-cel")) { abrirCelula(alvo); return; }
       if (alvo.classList.contains("meta-campo")) { if (alvo.closest(".meta-card").hidden) alvo.closest(".meta-card").hidden = false; alvo.focus(); }
       else if (alvo.classList.contains("sirg-campo")) abrirCampo(alvo);
       else if (alvo.classList.contains("sirg-num")) { if (alvo.dataset.pode === "1") abrirNumero(alvo); else abrirGaveta(alvo.dataset.quadro); }
@@ -304,6 +361,8 @@
     if (pop && pop.contains(e.target)) return;
     var dc = e.target.closest(".quadro-desc-curta");
     if (dc) { dc.classList.toggle("aberta"); return; }
+    var cel = e.target.closest(".folha td.sirg-cel.pode");
+    if (cel) { e.preventDefault(); abrirCelula(cel); return; }
     var c = e.target.closest(".folha .sirg-campo.pode");
     if (c) { e.preventDefault(); abrirCampo(c); return; }
     var n = e.target.closest(".folha .sirg-num[data-pode='1']");
@@ -325,6 +384,8 @@
   });
   document.addEventListener("keydown", function (e) {
     if (e.key === "Escape" && gaveta && !gaveta.hidden && !pop && !document.querySelector(".modal.show")) fecharGaveta();
+    var tc = e.target.closest && e.target.closest("td.sirg-cel.pode");
+    if (tc && (e.key === "Enter" || e.key === " ") && !pop) { e.preventDefault(); abrirCelula(tc); return; }
     var c = e.target.closest && e.target.closest(".sirg-campo.pode, .sirg-num[data-pode='1']");
     if (c && (e.key === "Enter" || e.key === " ") && !c.closest("[contenteditable=true]")) {
       e.preventDefault();

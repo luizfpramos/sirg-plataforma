@@ -233,27 +233,53 @@ def _inline(rid, w, h):
 
 def _tabela_xml(dados, largura):
     cols = 1 + len(dados["cabecalho"])
-    w0 = largura * 0.36 if cols > 1 else largura
-    wn = (largura - w0) / max(1, cols - 1)
-    larg = [w0] + [wn] * (cols - 1)
+    if dados.get("larguras") and len(dados["larguras"]) == cols:
+        larg = [largura * w / 100 for w in dados["larguras"]]
+    else:
+        w0 = largura * 0.36 if cols > 1 else largura
+        wn = (largura - w0) / max(1, cols - 1)
+        larg = [w0] + [wn] * (cols - 1)
 
-    def cel(texto, w, negrito=False, direita=False, fundo=None, cor="222222"):
+    def cel(texto, w, negrito=False, direita=False, fundo=None, cor="222222", span=1, vmerge=None):
         sh = f'<w:shd w:val="clear" w:color="auto" w:fill="{fundo}"/>' if fundo else ""
-        return (f'<w:tc><w:tcPr><w:tcW w:w="{round(w * 20)}" w:type="dxa"/>{sh}</w:tcPr><w:p><w:pPr>'
+        gs = f'<w:gridSpan w:val="{span}"/>' if span > 1 else ""
+        vm = {"inicio": '<w:vMerge w:val="restart"/>', "segue": "<w:vMerge/>"}.get(vmerge, "")
+        runs = "".join((f'<w:r><w:br/></w:r>' if k else "") +
+                       f'<w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/>{"<w:b/>" if negrito else ""}'
+                       f'<w:color w:val="{cor}"/><w:sz w:val="15"/></w:rPr><w:t xml:space="preserve">'
+                       f'{escape(parte, quote=False)}</w:t></w:r>' for k, parte in enumerate(str(texto).split("\n")))
+        return (f'<w:tc><w:tcPr><w:tcW w:w="{round(w * 20)}" w:type="dxa"/>{gs}{vm}{sh}</w:tcPr><w:p><w:pPr>'
                 f'<w:spacing w:before="0" w:after="0" w:line="190" w:lineRule="exact"/>'
-                f'<w:jc w:val="{"right" if direita else "left"}"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Calibri" '
-                f'w:hAnsi="Calibri"/>{"<w:b/>" if negrito else ""}<w:color w:val="{cor}"/><w:sz w:val="15"/></w:rPr>'
-                f'<w:t xml:space="preserve">{escape(str(texto), quote=False)}</w:t></w:r></w:p></w:tc>')
-    linhas = ['<w:tr>' + cel("", larg[0], True, fundo="1B3F6E", cor="FFFFFF") +
-              "".join(cel(h, larg[i + 1], True, True, "1B3F6E", "FFFFFF") for i, h in enumerate(dados["cabecalho"]))
-              + "</w:tr>"]
-    for li in dados["linhas"]:
-        linhas.append("<w:tr>" + cel(li["rotulo"], larg[0], li.get("total")) +
-                      "".join(cel(v, larg[i + 1], li.get("total"), not dados.get("texto"))
-                              for i, v in enumerate(li["valores"])) + "</w:tr>")
+                f'<w:jc w:val="{"right" if direita else "left"}"/></w:pPr>{runs}</w:p></w:tc>')
+    linhas = ['<w:tr>' + cel(dados.get("rotulos", ""), larg[0], True, fundo="1B3F6E", cor="FFFFFF") +
+              "".join(cel(h, larg[i + 1], True, not dados.get("texto"), "1B3F6E", "FFFFFF")
+                      for i, h in enumerate(dados["cabecalho"])) + "</w:tr>"]
+    m = dados.get("mesclas") or {}
+    ancoras, cobertas = m.get("ancoras") or {}, m.get("cobertas") or set()
+    # 2.25: célula coberta por uma mescla vertical vira continuação (vMerge); as cobertas na mesma linha, gridSpan
+    dono = {}
+    for (a, b), (nl, nc) in ancoras.items():
+        for i in range(a + 1, a + nl):
+            dono[(i, b)] = nc
+    for i, li in enumerate(dados["linhas"]):
+        valores = [li["rotulo"]] + li["valores"]
+        tcs = []
+        for j, v in enumerate(valores):
+            if (i, j) in dono:
+                nc = dono[(i, j)]
+                tcs.append(cel("", sum(larg[j:j + nc]), span=nc, vmerge="segue"))
+                continue
+            if (i, j) in cobertas:
+                continue
+            nl, nc = ancoras.get((i, j), (1, 1))
+            tcs.append(cel(v, sum(larg[j:j + nc]), li.get("total"), j > 0 and not dados.get("texto"), span=nc,
+                           vmerge="inicio" if nl > 1 else None))
+        linhas.append("<w:tr>" + "".join(tcs) + "</w:tr>")
     grade = "".join(f'<w:gridCol w:w="{round(w * 20)}"/>' for w in larg)
+    vertical = '<w:insideV w:val="single" w:sz="2" w:color="D9DEE5"/>' if ancoras else ""
     return (f'<w:tbl><w:tblPr><w:tblW w:w="{round(largura * 20)}" w:type="dxa"/><w:tblBorders>'
             f'<w:bottom w:val="single" w:sz="4" w:color="1B3F6E"/><w:insideH w:val="single" w:sz="2" w:color="D9DEE5"/>'
+            f'{vertical}'
             f'</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="40" w:type="dxa"/>'
             f'<w:right w:w="40" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>{grade}</w:tblGrid>'
             f'{"".join(linhas)}</w:tbl><w:p/>')
@@ -326,7 +352,9 @@ def _pagina(doc, p, caixas, objetos, calc, coletar, cont):
                 rid, _ = doc.part.get_or_add_image(io.BytesIO(dados))
                 corpo = (f'<w:p><w:pPr><w:spacing w:before="0" w:after="0"/><w:jc w:val="center"/></w:pPr>'
                          f'{_inline(rid, im.size[0] * k, im.size[1] * k)}</w:p>')
-        frags.append(_ancora(_caixa_texto(titulo + (corpo or "<w:p/>"), cx["w"], cx["h"], cx.get("fundo") or "#FFFFFF",
+        from .fundo import apaga_o_fundo
+        cor = None if apaga_o_fundo(b) else (cx.get("fundo") or "#FFFFFF")      # 2.25: sem preenchimento
+        frags.append(_ancora(_caixa_texto(titulo + (corpo or "<w:p/>"), cx["w"], cx["h"], cor,
                                           crescer=False), cx["x"], cx["y"], cx["w"], cx["h"], z=z))
         z += 1
     for f in frags:

@@ -291,12 +291,34 @@
   document.addEventListener("drop", function (e) {
     if (ativo && e.target.closest(".doc-texto.ativo")) T.soltar(e, alvo());
   });
+  // 2.25: texto curto — uma linha só, e não passa do máximo de caracteres
+  function restaCurto() {
+    var max = parseInt(ativo.area.dataset.max, 10) || 0;
+    if (!max) return Infinity;
+    var s = window.getSelection(), sel = s.rangeCount ? s.toString().length : 0;
+    return max - textoContado(ativo.area).length + sel;
+  }
+  function avisoCurto(msg) { status("erro", msg); setTimeout(function () { if (ativo && !ativo.sujo) status("ok", "Tudo salvo"); }, 3000); }
   document.addEventListener("paste", function (e) {
+    if (ativo && e.target.closest(".doc-texto.ativo") && ativo.area.dataset.curto) {
+      e.preventDefault();
+      var t = ((e.clipboardData || window.clipboardData).getData("text/plain") || "").replace(/\s+/g, " ").trim();
+      var resta = restaCurto();
+      if (t.length > resta) { t = t.slice(0, Math.max(0, resta)); avisoCurto("Texto curto: o que passou do máximo de caracteres ficou de fora."); }
+      if (t) document.execCommand("insertText", false, t);
+      return;
+    }
     if (ativo && e.target.closest(".doc-texto.ativo")) T.colar(e, alvo());
   });
   document.addEventListener("keydown", function (e) {
     if (!ativo || !e.target.closest(".doc-texto.ativo")) return;
     ativo.mexeu = Date.now();
+    if (ativo.area.dataset.curto) {
+      if (e.key === "Enter") { e.preventDefault(); avisoCurto("Texto curto: fica numa linha só."); return; }
+      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && restaCurto() <= 0) {
+        e.preventDefault(); avisoCurto("Texto curto: chegou ao máximo de " + ativo.area.dataset.max + " caracteres."); return;
+      }
+    }
     if (T.teclaDesfazer(e, ativo.id, function () { marcarSujo(null, true); })) return;
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); salvar(); }
     if (e.key === "Escape") { e.preventDefault(); fechar(); }

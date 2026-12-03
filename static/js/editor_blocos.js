@@ -296,13 +296,17 @@
     var g = b || rascunho;
     var h = "";
     if (novo) {
-      h += '<label class="form-label mini mb-0" for="f-tipo">Tipo</label><select class="form-select form-select-sm mb-2" id="f-tipo"><option value="texto">Texto</option><option value="grafico">Gráfico de um quadro</option><option value="tabela">Tabela de um quadro</option><option value="imagem">Imagem</option></select>';
+      h += '<label class="form-label mini mb-0" for="f-tipo">Tipo</label><select class="form-select form-select-sm mb-2" id="f-tipo"><option value="texto">Texto</option><option value="curto">Texto curto (uma linha)</option><option value="grafico">Gráfico de um quadro</option><option value="tabela">Tabela de um quadro</option><option value="imagem">Imagem</option></select>';
       h += '<div id="f-quadro-box" class="d-none"><label class="form-label mini mb-0" for="f-quadro">Quadro de números</label><select class="form-select form-select-sm mb-2" id="f-quadro">' + opcoes(D.opcoes.quadros, "", "(escolha)", "titulo") + "</select></div>";
     } else {
       h += '<p class="mini mb-2"><strong>' + esc(b.tipo_nome) + "</strong>" + (b.tipo === "texto" ? " · " + b.caracteres + " caracteres" : "") + (b.editado ? " · <span class=\"text-primary\">tem texto escrito pelos setores</span>" : "") + "</p>";
       if (b.travado_por) h += '<p class="mini text-warning-emphasis mb-2"><i class="bi bi-pencil-fill"></i> ' + esc(b.travado_por) + " está editando este texto agora.</p>";
       if (b.comentarios || b.sugestoes) h += '<p class="mini mb-2"><i class="bi bi-chat-left-text"></i> ' + qtd(b.comentarios, "comentário", "comentários") + ", " + qtd(b.sugestoes, "sugestão pendente", "sugestões pendentes") + ".</p>";
     }
+    // 2.25: imagem, gráfico e tabela apagam do fundo o que está por baixo (a foto ou o gráfico do ano anterior)
+    var objeto = novo || ["imagem", "grafico", "tabela"].indexOf(b.tipo) >= 0;
+    if (!novo && b.tipo === "texto") h += '<div class="form-check mini mb-2"><input class="form-check-input" type="checkbox" id="f-curto"' + (b.curto ? " checked" : "") + '><label class="form-check-label" for="f-curto"><strong>Texto curto</strong>: uma linha só, sem passar do máximo de caracteres.</label></div>';
+    if (objeto) h += '<div class="form-check mini mb-2' + (novo ? " d-none" : "") + '" id="f-fundo-box"><input class="form-check-input" type="checkbox" id="f-apagar-fundo"' + (novo || b.apagar_fundo ? " checked" : "") + '><label class="form-check-label" for="f-apagar-fundo"><strong>Apagar o fundo por baixo</strong>: a imagem ou o gráfico do PDF some nesta área e acompanha o bloco. Desmarcado, o fundo fica como está.</label></div>';
     h += '<label class="form-label mini mb-0" for="f-secao">Seção</label><select class="form-select form-select-sm mb-2" id="f-secao">' + opcoes(D.opcoes.secoes, g.secao, null, "titulo") + "</select>";
     h += '<label class="form-label mini mb-0" for="f-setor">Setor responsável</label><select class="form-select form-select-sm mb-2" id="f-setor">' + opcoes(D.opcoes.setores, g.setor, "(o da seção)", "sigla") + "</select>";
     h += '<label class="form-label mini mb-0" for="f-desc">Conteúdo esperado</label><textarea class="form-control form-control-sm mb-2" id="f-desc" rows="3">' + esc(g.descricao || "") + "</textarea>";
@@ -316,6 +320,8 @@
   function lerCampos() {
     var d = { secao: $("#f-secao").value, setor: $("#f-setor").value, descricao: $("#f-desc").value, min: $("#f-min").value, max: $("#f-max").value };
     ["x", "y", "w", "h"].forEach(function (k) { d[k] = $("#f-" + k).value; });
+    if ($("#f-apagar-fundo") && !$("#f-fundo-box").classList.contains("d-none")) d.apagar_fundo = $("#f-apagar-fundo").checked;
+    if ($("#f-curto")) d.curto = $("#f-curto").checked;
     return d;
   }
   function secaoPerto(r) {
@@ -370,6 +376,7 @@
       painel.innerHTML = h;
       $("#f-tipo").onchange = function () {
         $("#f-quadro-box").classList.toggle("d-none", this.value === "texto" || this.value === "imagem");
+        $("#f-fundo-box").classList.toggle("d-none", this.value === "texto" || this.value === "curto");
         if ($("#f-texto-box")) $("#f-texto-box").classList.toggle("d-none", this.value !== "texto");
       };
       ["x", "y", "w", "h"].forEach(function (k) {
@@ -378,7 +385,7 @@
       $("#b-cancelar").onclick = function () { rascunho = null; pdfSel = []; desenhar(); montarPainel(); };
       $("#b-criar").onclick = function () {
         var d = lerCampos(); d.tipo = $("#f-tipo").value; d.quadro = $("#f-quadro").value;
-        if (temPdf && d.tipo === "texto") { d.pdf = rascunho.pdf; var t = document.querySelector('input[name="f-texto"]:checked'); d.texto = t ? t.value : "setor"; }
+        if (temPdf && (d.tipo === "texto" || d.tipo === "curto")) { d.pdf = rascunho.pdf; var t = document.querySelector('input[name="f-texto"]:checked'); d.texto = t ? t.value : "setor"; }
         pdfSel = [];
         enviar("criar", d);
       };
@@ -388,6 +395,7 @@
         '<div class="d-flex flex-wrap gap-2"><button class="btn btn-sm btn-primary" id="b-salvar"><i class="bi bi-check-lg"></i> Salvar</button><button class="btn btn-sm btn-outline-danger ms-auto" id="b-apagar"><i class="bi bi-trash"></i> Apagar</button></div>';
       if (b.tipo === "texto" && b.fixo) h += '<div class="alert alert-secondary mini py-2 mt-3 mb-0"><strong>Texto fixo do modelo</strong>' + (b.numero_antigo ? ' <span class="text-warning-emphasis">com número do ano anterior</span>' : "") + ': só o Editor-chefe altera.<br><button class="btn btn-sm btn-outline-primary mt-2" id="b-liberar"><i class="bi bi-unlock"></i> Liberar para o setor</button></div>';
       else if (b.tipo === "texto" && b.referencia && !b.editado) h += '<p class="mini mt-3 mb-0"><button class="btn btn-sm btn-link p-0" id="b-fixar"><i class="bi bi-lock"></i> Voltar ao texto fixo do PDF</button></p>';
+      if (b.tipo === "tabela" && b.quadro_chave) h += '<p class="mini mt-3 mb-0"><a href="/ciclos/' + D.ano + "/quadros/" + encodeURIComponent(b.quadro_chave) + "/mesclas/?voltar=" + encodeURIComponent(location.pathname) + '"><i class="bi bi-grid-3x3"></i> Mesclar células, larguras e limites desta tabela</a></p>';
       if (b.fora) h += '<div class="alert alert-warning mini py-2 mt-3 mb-0"><strong>Fora da grade.</strong> As bordas do bloco não estão nas colunas da grade nem nas guias desta página.<br><button class="btn btn-sm btn-outline-dark mt-2" id="b-ajustar"><i class="bi bi-magnet"></i> Ajustar à grade</button></div>';
       if (b.previa) h += '<p class="mini text-secondary mt-3 mb-0">' + esc(b.previa) + (b.caracteres > 120 ? "…" : "") + "</p>";
       painel.innerHTML = h;

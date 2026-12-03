@@ -8,6 +8,11 @@ original não muda, e cada ajuste pode ser desfeito):
             figuras): o texto fica no fundo, como imagem, e sai da lista de "texto do PDF" do editor.
 
 Os ajustes ficam em `Pagina.ajustes_fundo`, uma lista de {"tipo", "x", "y", "w", "h"} em pontos, aplicada na ordem.
+
+2.25: o bloco de imagem, gráfico ou tabela com `config["apagar_fundo"]` apaga do fundo a área que ocupa (a foto ou o
+gráfico do ano anterior some por baixo dele). Essas áreas não ficam gravadas na lista: saem da posição atual dos blocos
+(`areas_dos_blocos`), então acompanham o bloco quando ele é movido, redimensionado ou apagado. O que não tem bloco por
+cima continua no fundo, fixo.
 A imagem pronta fica em MEDIA_ROOT/fundos/<pk da página>-<assinatura>.jpg; a assinatura muda quando o fundo ou os
 ajustes mudam, então a imagem antiga nunca fica no cache do navegador.
 """
@@ -54,6 +59,41 @@ def normalizar(lista, largura, altura):
     return out
 
 
+TIPOS_QUE_APAGAM = ("imagem", "grafico", "tabela")
+
+
+def apaga_o_fundo(bloco):
+    """True se o bloco (imagem, gráfico ou tabela) apaga do fundo a área que ocupa."""
+    return bloco.tipo in TIPOS_QUE_APAGAM and bool((bloco.config or {}).get("apagar_fundo"))
+
+
+def areas_dos_blocos(pagina):
+    """Áreas "apagar" dos blocos da página que apagam o fundo, na posição atual deles (cortadas na borda)."""
+    if not pagina.pk:
+        return []
+    out = []
+    for pk, cfg in (pagina.caixas.filter(tipo__in=TIPOS_QUE_APAGAM).order_by("pk").values_list("pk", "config")):
+        cfg = cfg or {}
+        cx = cfg.get("caixa") or {}
+        if not cfg.get("apagar_fundo") or not cx:
+            continue
+        try:
+            x, y, w, h = (float(cx.get(k, 0)) for k in ("x", "y", "w", "h"))
+        except (TypeError, ValueError):
+            continue
+        x0, y0 = max(0.0, x), max(0.0, y)
+        x1, y1 = min(float(pagina.largura), x + w), min(float(pagina.altura), y + h)
+        if x1 - x0 >= MINIMO and y1 - y0 >= MINIMO:
+            out.append({"tipo": APAGAR, "x": round(x0, 1), "y": round(y0, 1), "w": round(x1 - x0, 1),
+                        "h": round(y1 - y0, 1), "bloco": pk})
+    return out
+
+
+def ajustes_efetivos(pagina):
+    """Os ajustes da página e, depois deles, as áreas dos blocos que apagam o fundo."""
+    return list(pagina.ajustes_fundo or []) + areas_dos_blocos(pagina)
+
+
 def dentro_de_mantida(caixa, ajustes):
     """True se o centro da caixa (x, y, w, h) cai numa área "manter" (o texto dela já está no fundo)."""
     cx, cy = caixa["x"] + caixa["w"] / 2, caixa["y"] + caixa["h"] / 2
@@ -81,7 +121,7 @@ def pdf_original(pagina):
 
 # --- a imagem pronta --------------------------------------------------------------------------------------------
 def assinatura(pagina):
-    base = json.dumps([pagina.fundo, pagina.largura, pagina.altura, pagina.ajustes_fundo or []], sort_keys=True)
+    base = json.dumps([pagina.fundo, pagina.largura, pagina.altura, ajustes_efetivos(pagina)], sort_keys=True)
     return hashlib.sha1(base.encode("utf-8")).hexdigest()[:12]
 
 
@@ -136,12 +176,12 @@ def _pagina_com_texto(pagina, tamanho):
     return im
 
 
-def aplicar(pagina, base):
-    """A imagem `base` (PIL, RGB) com os ajustes da página aplicados, na ordem."""
+def aplicar(pagina, base, ajustes=None):
+    """A imagem `base` (PIL, RGB) com os ajustes da página aplicados, na ordem (com as áreas dos blocos)."""
     im = base.copy()
     k = im.size[0] / float(pagina.largura)
     original = None
-    for a in pagina.ajustes_fundo or []:
+    for a in ajustes_efetivos(pagina) if ajustes is None else ajustes:
         caixa = (round(a["x"] * k), round(a["y"] * k), round((a["x"] + a["w"]) * k), round((a["y"] + a["h"]) * k))
         if a["tipo"] == APAGAR:
             im.paste(_cor_em_volta(base, caixa), caixa)

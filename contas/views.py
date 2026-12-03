@@ -580,6 +580,12 @@ def enviar_producao(request):
 
 # Histórico de versões mostrado na tela "Sobre" (a mais recente primeiro).
 VERSOES = [
+    ("2.25", "dezembro de 2026", [
+        "Fundo da página: o bloco de imagem, de gráfico ou de tabela apaga do fundo a área que ocupa. A foto ou o gráfico do PDF some por baixo do bloco e acompanha o bloco quando ele é movido, redimensionado ou apagado. O que não tem bloco por cima continua no fundo, fixo. A opção Apagar o fundo por baixo vem marcada no bloco novo e pode ser desmarcada. Blocos de antes desta versão não mudam.",
+        "Texto curto: novo tipo de bloco no editor (e opção nos blocos de texto que já existem). Fica numa linha só e não passa do máximo de caracteres (60, se não for definido outro). Enter não quebra a linha, e o texto colado vem sem quebras e cortado no máximo.",
+        "Tabela com texto e células mescladas: nova tela Mesclar células e larguras, aberta pela estrutura do quadro ou pelo bloco de tabela no editor. Arraste sobre as células e clique em Mesclar. A tela também define a largura de cada coluna, o máximo de caracteres das células de texto e o título da coluna dos rótulos. No Relatório, quem preenche clica na célula de texto e escreve ali mesmo, na página. A célula mesclada é escrita uma vez só, e as células cobertas não contam como a preencher. O Word sai com as mesmas mesclas e larguras.",
+        "Célula de texto de tabela aceita até 5.000 caracteres (antes, o que passava de 500 era cortado sem aviso). O tipo Texto curto dos quadros passou a se chamar Texto.",
+    ]),
     ("2.24", "novembro de 2026", [
         "Editor de páginas: o texto do PDF que ainda não virou bloco fica onde está no PDF. Antes, cada linha de notas de rodapé, endereços, rótulos de figuras e títulos de duas linhas descia um pouco mais que a anterior, saía da página ou ficava por cima do rodapé e das caixas vizinhas; e rótulos curtos (\"Conselho Diretor\", \"Direção-Geral\") quebravam em duas linhas.",
         "Fundo da página: novo botão Fundo (tecla F) no editor. Arraste sobre a página para marcar uma área e escolha Apagar do fundo (cobre com a cor em volta: traços de grifo, sublinhados de link, logos antigos) ou Manter o texto do PDF no fundo (devolve o texto à área, como imagem, e o tira da lista de texto do PDF: organogramas, cadeias de valor e figuras cujo texto não muda). A imagem original não muda; cada ajuste pode ser desfeito pelo painel.",

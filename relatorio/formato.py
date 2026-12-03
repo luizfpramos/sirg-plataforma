@@ -18,7 +18,7 @@ def ler(tipo, texto):
     if s == "":
         return None, ""
     if tipo == Quadro.TEXTO:
-        return None, s[:500]
+        return None, s[:5000]          # 2.25: célula de texto longo (antes, 500)
     if tipo == Quadro.SIM_NAO:
         b = s.lower()
         if b in SIM:

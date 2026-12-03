@@ -66,6 +66,9 @@ def salvar_valor(user, linha, coluna, entrada, anterior=None, justificativa=""):
         if coluna.travada and RP.pode_editar_quadro(user, linha.quadro):
             raise Recusado("Ano anterior já publicado: só o Editor-chefe pode alterar.")
         raise Recusado(RP.motivo_bloqueio(user, linha.quadro) or "Você não pode alterar esta célula.")
+    from . import mesclas as M
+    if M.coberta(linha, coluna):
+        raise Recusado("Esta célula faz parte de uma mesclagem: escreva na primeira célula do grupo.")
     tipo, casas = linha.tipo, linha.quadro.casas_decimais
     try:
         numero, texto = formato.ler(tipo, entrada)
@@ -80,6 +83,9 @@ def salvar_valor(user, linha, coluna, entrada, anterior=None, justificativa=""):
     # 2.18: preencher pela primeira vez um ano anterior vazio (o histórico de um quadro novo) não pede justificativa
     if coluna.travada and _norm(atual) and _norm(novo) != _norm(atual) and not justificativa:
         raise Recusado("Para alterar um ano já publicado, informe a justificativa.")
+    lim = M.limite(linha.quadro.layout, coluna.chave)
+    if lim and texto and len(texto) > lim:
+        raise Recusado(f"Esta célula cabe no máximo {lim} caracteres (o texto tem {len(texto)}).")
     if numero is None and not texto:
         if v is not None:
             v._change_reason = justificativa or "valor apagado"

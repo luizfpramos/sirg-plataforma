@@ -91,6 +91,7 @@
 <div class="sticky-acoes d-flex gap-2">
   <button class="btn btn-primary" name="salvar" value="1"><i class="bi bi-check-lg"></i> Salvar</button>
   <button class="btn btn-outline-primary" name="continuar" value="1">Salvar e continuar editando</button>
+  {% if quadro %}<a class="btn btn-outline-secondary" href="{% url 'quadro_mesclas' ciclo.ano quadro.chave %}"><i class="bi bi-grid-3x3"></i> Mesclar células e larguras</a>{% endif %}
   {% if quadro %}<button class="btn btn-outline-danger ms-auto" name="excluir" value="1" formnovalidate onclick="return confirm('Excluir este quadro e todos os seus valores? Eles continuam registrados no histórico.')"><i class="bi bi-trash"></i> Excluir quadro</button>{% endif %}
 </div>
 </form>

@@ -134,7 +134,7 @@ class Quadro(models.Model):
         (DECIMAL, "Número com casas decimais"),
         (MOEDA, "Valor em R$"),
         (PERCENTUAL, "Percentual (%)"),
-        (TEXTO, "Texto curto"),
+        (TEXTO, "Texto"),
         (SIM_NAO, "Sim / Não"),
     ]
     ANOS, CATEGORIAS = "anos", "categorias"
@@ -165,6 +165,11 @@ class Quadro(models.Model):
     variacao_alerta = models.DecimalField(
         "alerta de variação (%)", max_digits=6, decimal_places=1, null=True, blank=True,
         help_text="Variação em relação ao ano anterior acima deste percentual exige justificativa. Vazio = sem alerta.")
+    # 2.25: tabela com texto e células mescladas (relatorio/mesclas.py)
+    layout = models.JSONField(
+        "disposição da tabela", default=dict, blank=True,
+        help_text='Células mescladas, larguras e limites: {"mesclas": [{"l": linha, "c": coluna, "nl": n, "nc": n}], '
+                  '"larguras": {coluna: %}, "limites": {coluna: caracteres}}. Coluna "" = a dos rótulos.')
     history = HistoricalRecords()
 
     class Meta:
@@ -321,10 +326,11 @@ class Pagina(models.Model):
 
     @property
     def fundo_url(self):
-        """Endereço da imagem de fundo; com ajustes (2.24), o da cópia ajustada (gerada ao ser pedida)."""
-        if self.ajustes_fundo and self.fundo and self.pk:
+        """Endereço da imagem de fundo; com ajustes (2.24) ou blocos que apagam o fundo (2.25), o da cópia ajustada
+        (gerada ao ser pedida)."""
+        from . import fundo as F
+        if self.fundo and self.pk and F.ajustes_efetivos(self):
             from django.urls import reverse
-            from . import fundo as F
             return reverse("fundo_ajustado", args=[self.pk, F.assinatura(self)])
         from .paginas import url_do_fundo
         return url_do_fundo(self.fundo)
@@ -332,8 +338,8 @@ class Pagina(models.Model):
     @property
     def fundo_caminho(self):
         from .paginas import caminho_do_fundo
-        if self.ajustes_fundo and self.fundo and self.pk:
-            from . import fundo as F
+        from . import fundo as F
+        if self.fundo and self.pk and F.ajustes_efetivos(self):
             try:
                 return F.gerar(self)
             except Exception:  # pragma: no cover - PDF ou imagem ausente: fica o fundo original
